@@ -1583,6 +1583,73 @@
             };
         }
 
+        // Overhead Player Tag Sprite (P1-P4 / BOT) for 2-4P Split-Screen Matches
+        function createHeadLabelSprite(rider) {
+            const c = document.createElement('canvas');
+            c.width = 256;
+            c.height = 128;
+            const ctx = c.getContext('2d');
+
+            const labelText = rider.isBot ? 'BOT' : `P${rider.playerSlot + 1}`;
+            const accent = rider.isBot ? '#94a3b8' : rider.colorHex;
+
+            const pillW = rider.isBot ? 118 : 132;
+            const pillH = 66;
+            const pillX = (c.width - pillW) / 2;
+            const pillY = 14;
+            const r = 18;
+
+            // Dark pill background
+            ctx.fillStyle = 'rgba(4, 8, 18, 0.92)';
+            ctx.beginPath();
+            ctx.moveTo(pillX + r, pillY);
+            ctx.lineTo(pillX + pillW - r, pillY);
+            ctx.quadraticCurveTo(pillX + pillW, pillY, pillX + pillW, pillY + r);
+            ctx.lineTo(pillX + pillW, pillY + pillH - r);
+            ctx.quadraticCurveTo(pillX + pillW, pillY + pillH, pillX + pillW - r, pillY + pillH);
+            ctx.lineTo(pillX + r, pillY + pillH);
+            ctx.quadraticCurveTo(pillX, pillY + pillH, pillX, pillY + pillH - r);
+            ctx.lineTo(pillX, pillY + r);
+            ctx.quadraticCurveTo(pillX, pillY, pillX + r, pillY);
+            ctx.closePath();
+            ctx.fill();
+
+            // Neon border matching blazer color
+            ctx.strokeStyle = accent;
+            ctx.lineWidth = 6;
+            ctx.stroke();
+
+            // Downward pointer triangle aiming directly onto the rider's helmet
+            ctx.fillStyle = accent;
+            ctx.beginPath();
+            ctx.moveTo(c.width / 2 - 14, pillY + pillH + 2);
+            ctx.lineTo(c.width / 2 + 14, pillY + pillH + 2);
+            ctx.lineTo(c.width / 2, pillY + pillH + 22);
+            ctx.closePath();
+            ctx.fill();
+
+            // Player label text
+            ctx.fillStyle = rider.isBot ? '#cbd5e1' : '#ffffff';
+            ctx.font = '900 42px Orbitron, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText(labelText, c.width / 2, pillY + pillH / 2 + 2);
+
+            const tex = new THREE.CanvasTexture(c);
+            tex.minFilter = THREE.LinearFilter;
+            const mat = new THREE.SpriteMaterial({
+                map: tex,
+                transparent: true,
+                depthTest: true,
+                depthWrite: false
+            });
+
+            const sprite = new THREE.Sprite(mat);
+            sprite.position.set(0, 10.4, 0.4);
+            sprite.scale.set(8.6, 4.3, 1);
+            return sprite;
+        }
+
         // High-Contrast 3D Lightcycle & Biker Model (Solid Opaque Materials + 7.2-Unit Height)
         function createRiderVisuals(rider) {
             if (!useWebGL || !scene) return;
@@ -1811,6 +1878,13 @@
 
             group.add(riderFigure);
 
+            // Overhead Player Tag (P1-P4 / BOT) above rider's helmet in 2-4P mode
+            let headLabelSprite = null;
+            if (gameMode === 'multi') {
+                headLabelSprite = createHeadLabelSprite(rider);
+                group.add(headLabelSprite);
+            }
+
             // Protective Energy Shield Sphere (Visible during Shield / Ram powers)
             const shieldGeo = new THREE.SphereGeometry(7.6, 16, 12);
             const shieldMat = new THREE.MeshBasicMaterial({
@@ -1873,6 +1947,7 @@
             rider.frontWheel = frontWheel;
             rider.rearWheel = rearWheel;
             rider.riderFigure = riderFigure;
+            rider.headLabelSprite = headLabelSprite;
             rider.shieldMesh = shieldMesh;
             rider.thrusterMesh = thrusterMesh;
             rider.bikeLight = bikeLight;
@@ -1892,6 +1967,7 @@
                 rider.mesh.traverse(obj => {
                     if (obj.geometry) obj.geometry.dispose();
                     if (obj.material) {
+                        if (obj.material.map) obj.material.map.dispose();
                         obj.material.dispose();
                     }
                 });
@@ -2592,14 +2668,14 @@
                 if (!player.alive) {
                     scheduleEndScreen(
                         'DELETED',
-                        player.deathReason || 'Your lightcycle derezzed on impact.',
+                        player.deathReason || 'Your lightcycle died on impact.',
                         `Survived ${matchTime.toFixed(1)}s \u2022 ${aliveBots} Rival(s) Remaining`,
                         false
                     );
                 } else if (aliveBots === 0) {
                     scheduleEndScreen(
                         'ARENA CHAMPION',
-                        'All rival blazers derezzed!',
+                        'All rival blazers died!',
                         `Cleared ${MAPS[selectedMapIdx].name} in ${matchTime.toFixed(1)}s`,
                         true
                     );
@@ -2619,7 +2695,7 @@
                         );
                     } else {
                         scheduleEndScreen(
-                            'DOUBLE DEREZ',
+                            'EVERYONE DIED',
                             'All riders crashed simultaneously!',
                             `Match Duration: ${matchTime.toFixed(1)}s`,
                             false
@@ -2833,6 +2909,9 @@
                         r.neonMat.transparent = isCloaked;
                         r.bodyMat.opacity = isCloaked ? 0.32 : 1.0;
                         r.neonMat.opacity = isCloaked ? 0.32 : 1.0;
+                        if (r.headLabelSprite && r.headLabelSprite.material) {
+                            r.headLabelSprite.material.opacity = isCloaked ? 0.32 : 1.0;
+                        }
                     }
                 }
 
@@ -2949,7 +3028,7 @@
                         }
 
                         if (crashedIntoTrail) {
-                            eliminateRider(r, `Derezzed on ${killerName}!`);
+                            eliminateRider(r, `Died on ${killerName}!`);
                             updateTrailMesh(r);
                             continue;
                         }
@@ -2989,7 +3068,7 @@
                     const badge = splitBadges[p];
                     if (!r || !badge) continue;
                     if (!r.alive) {
-                        badge.innerHTML = `<strong style="color:#fb7185;">${r.name}</strong> &bull; <span style="color:#94a3b8;">DEREZZED</span>`;
+                        badge.innerHTML = `<strong style="color:#fb7185;">${r.name}</strong> &bull; <span style="color:#94a3b8;">DIED</span>`;
                     } else {
                         const status = r.cooldownTimer <= 0
                             ? `<span style="color:#34d399; font-weight:800;">${r.cfg.powerName} READY</span>`
@@ -3191,6 +3270,13 @@
                         ctx2d.beginPath();
                         ctx2d.arc(bp.sx, bp.sy, 7, 0, Math.PI * 2);
                         ctx2d.fill();
+
+                        if (gameMode === 'multi') {
+                            ctx2d.fillStyle = '#ffffff';
+                            ctx2d.font = 'bold 11px Orbitron, sans-serif';
+                            ctx2d.textAlign = 'center';
+                            ctx2d.fillText(r.isBot ? 'BOT' : `P${r.playerSlot + 1}`, bp.sx, bp.sy - 12);
+                        }
                     }
                 }
             });
