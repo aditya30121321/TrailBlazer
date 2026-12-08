@@ -1583,24 +1583,24 @@
             };
         }
 
-        // Overhead Player Tag Sprite (P1-P4 / BOT) for 2-4P Split-Screen Matches
+        // Overhead Player Tag Sprite (P1-P4) for Other Human Players in 2-4P Mode
         function createHeadLabelSprite(rider) {
             const c = document.createElement('canvas');
             c.width = 256;
             c.height = 128;
             const ctx = c.getContext('2d');
 
-            const labelText = rider.isBot ? 'BOT' : `P${rider.playerSlot + 1}`;
-            const accent = rider.isBot ? '#94a3b8' : rider.colorHex;
+            const labelText = `P${rider.playerSlot + 1}`;
+            const accent = rider.colorHex;
 
-            const pillW = rider.isBot ? 118 : 132;
-            const pillH = 66;
+            const pillW = 164;
+            const pillH = 80;
             const pillX = (c.width - pillW) / 2;
-            const pillY = 14;
-            const r = 18;
+            const pillY = 10;
+            const r = 20;
 
             // Dark pill background
-            ctx.fillStyle = 'rgba(4, 8, 18, 0.92)';
+            ctx.fillStyle = 'rgba(4, 8, 18, 0.94)';
             ctx.beginPath();
             ctx.moveTo(pillX + r, pillY);
             ctx.lineTo(pillX + pillW - r, pillY);
@@ -1616,21 +1616,21 @@
 
             // Neon border matching blazer color
             ctx.strokeStyle = accent;
-            ctx.lineWidth = 6;
+            ctx.lineWidth = 7;
             ctx.stroke();
 
             // Downward pointer triangle aiming directly onto the rider's helmet
             ctx.fillStyle = accent;
             ctx.beginPath();
-            ctx.moveTo(c.width / 2 - 14, pillY + pillH + 2);
-            ctx.lineTo(c.width / 2 + 14, pillY + pillH + 2);
-            ctx.lineTo(c.width / 2, pillY + pillH + 22);
+            ctx.moveTo(c.width / 2 - 18, pillY + pillH + 2);
+            ctx.lineTo(c.width / 2 + 18, pillY + pillH + 2);
+            ctx.lineTo(c.width / 2, pillY + pillH + 26);
             ctx.closePath();
             ctx.fill();
 
             // Player label text
-            ctx.fillStyle = rider.isBot ? '#cbd5e1' : '#ffffff';
-            ctx.font = '900 42px Orbitron, sans-serif';
+            ctx.fillStyle = '#ffffff';
+            ctx.font = '900 54px Orbitron, sans-serif';
             ctx.textAlign = 'center';
             ctx.textBaseline = 'middle';
             ctx.fillText(labelText, c.width / 2, pillY + pillH / 2 + 2);
@@ -1645,8 +1645,8 @@
             });
 
             const sprite = new THREE.Sprite(mat);
-            sprite.position.set(0, 10.4, 0.4);
-            sprite.scale.set(8.6, 4.3, 1);
+            sprite.position.set(0, 12.0, 0.4);
+            sprite.scale.set(14.4, 7.2, 1);
             return sprite;
         }
 
@@ -1878,9 +1878,9 @@
 
             group.add(riderFigure);
 
-            // Overhead Player Tag (P1-P4 / BOT) above rider's helmet in 2-4P mode
+            // Overhead Player Tag (P1-P4) for human players in 2-4P mode
             let headLabelSprite = null;
-            if (gameMode === 'multi') {
+            if (gameMode === 'multi' && !rider.isBot) {
                 headLabelSprite = createHeadLabelSprite(rider);
                 group.add(headLabelSprite);
             }
@@ -2145,10 +2145,38 @@
             rider.topEdgeGeo.setDrawRange(0, eIdx);
         }
 
+        // Active Map Resolver (Expands all arenas by 25% in 3-4 Player mode)
+        function getActiveMap() {
+            const baseMap = MAPS[selectedMapIdx];
+            const is3Or4P = (
+                currentScreen === 'setup2p' ||
+                ((currentScreen === 'playing' || currentScreen === 'ended') && gameMode === 'multi')
+            ) && playerCount2P >= 3;
+
+            if (!is3Or4P) {
+                return baseMap;
+            }
+
+            const scale = 1.25;
+            return {
+                ...baseMap,
+                size: Math.round(baseMap.size * scale),
+                obstacles: baseMap.obstacles
+                    ? baseMap.obstacles.map(ob => ({
+                        x: Math.round(ob.x * scale),
+                        z: Math.round(ob.z * scale),
+                        w: Math.round(ob.w * scale),
+                        d: Math.round(ob.d * scale)
+                    }))
+                    : []
+            };
+        }
+
         // Menu & Roster UI Rendering
         function updateMapLabels() {
-            const map = MAPS[selectedMapIdx];
-            const titleText = `${map.name.toUpperCase()} (${map.size}\u00D7${map.size})`;
+            const map = getActiveMap();
+            const isExpanded = (currentScreen === 'setup2p' && playerCount2P >= 3);
+            const titleText = `${map.name.toUpperCase()} (${map.size}\u00D7${map.size})${isExpanded ? ' \u2022 3-4P EXPANDED' : ''}`;
             const soloName = document.getElementById('solo-map-name');
             const soloDesc = document.getElementById('solo-map-desc');
             const mpName = document.getElementById('mp-map-name');
@@ -2275,6 +2303,7 @@
                 const btn = document.getElementById(`pcount-${n}`);
                 if (btn) btn.classList.toggle('active', n === playerCount2P);
             });
+            updateMapLabels();
             renderTwoPlayerColumns();
             playBeep(640, 0.06, 'triangle', 0.06);
         }
@@ -2311,6 +2340,7 @@
         function goToMenu() {
             cleanupMatchEntities();
             currentScreen = 'menu';
+            updateMapLabels();
 
             startScreen.classList.remove('hidden');
             twoPlayerScreen.classList.add('hidden');
@@ -2328,6 +2358,7 @@
         function openMultiSetup() {
             cleanupMatchEntities();
             currentScreen = 'setup2p';
+            updateMapLabels();
             startScreen.classList.add('hidden');
             twoPlayerScreen.classList.remove('hidden');
             endScreen.classList.add('hidden');
@@ -2406,7 +2437,7 @@
             touchLeft = false;
             touchRight = false;
 
-            const map = MAPS[selectedMapIdx];
+            const map = getActiveMap();
             buildArena3D(map);
 
             if (mode === 'solo') {
@@ -2486,7 +2517,7 @@
             rider.cooldownTimer = Math.min(7.0, rider.cfg.cooldown);
             const fwdX = Math.sin(rider.angle);
             const fwdZ = Math.cos(rider.angle);
-            const map = MAPS[selectedMapIdx];
+            const map = getActiveMap();
             const half = map.size / 2 - 14;
 
             playBeep(880, 0.14, 'sawtooth', 0.09);
@@ -2808,7 +2839,7 @@
             matchTime += dt;
             updateSparks(dt);
 
-            const map = MAPS[selectedMapIdx];
+            const map = getActiveMap();
             const half = map.size / 2 - BIKE_RADIUS;
 
             for (let i = 0; i < riders.length; i++) {
@@ -2909,9 +2940,6 @@
                         r.neonMat.transparent = isCloaked;
                         r.bodyMat.opacity = isCloaked ? 0.32 : 1.0;
                         r.neonMat.opacity = isCloaked ? 0.32 : 1.0;
-                        if (r.headLabelSprite && r.headLabelSprite.material) {
-                            r.headLabelSprite.material.opacity = isCloaked ? 0.32 : 1.0;
-                        }
                     }
                 }
 
@@ -3082,7 +3110,7 @@
         // Radar Minimap Renderer (Solo & 2-4P)
         function renderMinimap() {
             if (currentScreen !== 'playing') return;
-            const map = MAPS[selectedMapIdx];
+            const map = getActiveMap();
             const w = minimapCanvas.width;
             const h = minimapCanvas.height;
             const pad = 6;
@@ -3191,7 +3219,7 @@
         // 2D Canvas 3D-Perspective Fallback Renderer (if WebGL is unavailable)
         function renderFallback3D(width, height) {
             if (!ctx2d) return;
-            const map = MAPS[selectedMapIdx];
+            const map = getActiveMap();
             ctx2d.fillStyle = '#02040a';
             ctx2d.fillRect(0, 0, width, height);
 
@@ -3271,11 +3299,18 @@
                         ctx2d.arc(bp.sx, bp.sy, 7, 0, Math.PI * 2);
                         ctx2d.fill();
 
-                        if (gameMode === 'multi') {
-                            ctx2d.fillStyle = '#ffffff';
-                            ctx2d.font = 'bold 11px Orbitron, sans-serif';
-                            ctx2d.textAlign = 'center';
-                            ctx2d.fillText(r.isBot ? 'BOT' : `P${r.playerSlot + 1}`, bp.sx, bp.sy - 12);
+                        if (gameMode === 'multi' && !r.isBot && r !== camTarget) {
+                            const dist = Math.hypot(r.x - camTarget.x, r.z - camTarget.z);
+                            if (dist < 260) {
+                                const alpha = dist <= 190 ? 1.0 : 1.0 - (dist - 190) / 70;
+                                ctx2d.save();
+                                ctx2d.globalAlpha = alpha * (r.cloakTimer > 0 ? 0.32 : 1.0);
+                                ctx2d.fillStyle = '#ffffff';
+                                ctx2d.font = 'bold 16px Orbitron, sans-serif';
+                                ctx2d.textAlign = 'center';
+                                ctx2d.fillText(`P${r.playerSlot + 1}`, bp.sx, bp.sy - 16);
+                                ctx2d.restore();
+                            }
                         }
                     }
                 }
@@ -3347,7 +3382,7 @@
                 if (currentScreen === 'playing' && riders[0]) {
                     positionChaseCamera(cam, riders[0], w / Math.max(1, h));
                 } else {
-                    const map = MAPS[selectedMapIdx];
+                    const map = getActiveMap();
                     const orbitR = map.size * 0.48;
                     const t = performance.now() * 0.00022;
                     cam.fov = 62;
@@ -3364,6 +3399,35 @@
             // 2-4 Player Split-Screen Viewports
             renderer.setScissorTest(true);
 
+            const HEAD_LABEL_MAX_DIST = 260;
+            const HEAD_LABEL_FULL_DIST = 190;
+
+            function setViewportHeadLabels(viewerRider) {
+                for (let i = 0; i < riders.length; i++) {
+                    const r = riders[i];
+                    if (!r.headLabelSprite) continue;
+
+                    if (!viewerRider || !r.alive || r === viewerRider) {
+                        r.headLabelSprite.visible = false;
+                        continue;
+                    }
+
+                    const dist = Math.hypot(r.x - viewerRider.x, r.z - viewerRider.z);
+                    if (dist >= HEAD_LABEL_MAX_DIST) {
+                        r.headLabelSprite.visible = false;
+                    } else {
+                        r.headLabelSprite.visible = true;
+                        const proximityAlpha = dist <= HEAD_LABEL_FULL_DIST
+                            ? 1.0
+                            : 1.0 - (dist - HEAD_LABEL_FULL_DIST) / (HEAD_LABEL_MAX_DIST - HEAD_LABEL_FULL_DIST);
+                        const cloakMult = r.cloakTimer > 0 ? 0.32 : 1.0;
+                        r.headLabelSprite.material.opacity = proximityAlpha * cloakMult;
+                        const s = 0.88 + 0.12 * proximityAlpha;
+                        r.headLabelSprite.scale.set(14.4 * s, 7.2 * s, 1);
+                    }
+                }
+            }
+
             if (playerCount2P === 2) {
                 const halfW = Math.floor(w / 2);
                 const viewports = [
@@ -3372,6 +3436,7 @@
                 ];
                 viewports.forEach((vp, idx) => {
                     if (!vp.rider) return;
+                    setViewportHeadLabels(vp.rider);
                     renderer.setViewport(vp.x, vp.y, vp.vw, vp.vh);
                     renderer.setScissor(vp.x, vp.y, vp.vw, vp.vh);
                     positionChaseCamera(cameras[idx], vp.rider, vp.vw / Math.max(1, vp.vh));
@@ -3388,13 +3453,14 @@
                 ];
 
                 quads.forEach((q, idx) => {
+                    setViewportHeadLabels(q.rider);
                     renderer.setViewport(q.x, q.y, q.vw, q.vh);
                     renderer.setScissor(q.x, q.y, q.vw, q.vh);
                     const cam = cameras[idx];
                     if (q.rider && idx < playerCount2P) {
                         positionChaseCamera(cam, q.rider, q.vw / Math.max(1, q.vh));
                     } else {
-                        const map = MAPS[selectedMapIdx];
+                        const map = getActiveMap();
                         cam.fov = 62;
                         cam.aspect = q.vw / Math.max(1, q.vh);
                         cam.updateProjectionMatrix();
@@ -3405,6 +3471,7 @@
                 });
             }
 
+            setViewportHeadLabels(null);
             renderer.setScissorTest(false);
         }
 
